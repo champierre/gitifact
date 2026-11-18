@@ -116,7 +116,9 @@ function updateHeader(): void {
   const link = $<HTMLAnchorElement>('file-link');
   link.textContent = loc.path;
   link.href = blobUrl(loc);
-  $('ref').textContent = loc.refName;
+  // コミット SHA（PR の差分ページから開いたとき）は短縮して表示する。
+  $('ref').textContent = /^[0-9a-f]{40}$/.test(loc.refName) ? loc.refName.slice(0, 7) : loc.refName;
+  $('ref').title = loc.refName;
   document.title = `${loc.path} · ${loc.owner}/${loc.repo} — Gitifact`;
   $<HTMLAnchorElement>('newtab').href = chrome.runtime.getURL(`preview.html?${locationToParams(loc, { theme: document.documentElement.dataset.theme || 'light' })}`);
 }

@@ -28,6 +28,39 @@ export function parseBlobUrl(url: string): BlobUrlParts | null {
   return { owner: safeDecode(m[1]!), repo: safeDecode(m[2]!), view, refAndPath };
 }
 
+export interface PullFilesUrlParts {
+  owner: string;
+  repo: string;
+  number: number;
+  /** URL が特定のコミット（または範囲の終端）を指しているときの SHA。PR 全体の差分なら null。 */
+  sha: string | null;
+}
+
+/**
+ * PR の差分ページを解析する: `/pull/N/files`（旧 UI）、`/pull/N/changes`（新 UI）、
+ * およびコミット指定付きの `/pull/N/files/<sha>`・`/pull/N/changes/<a>..<b>`・`/pull/N/commits/<sha>`。
+ */
+export function parsePullFilesUrl(url: string): PullFilesUrlParts | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.hostname !== 'github.com') return null;
+  const m = u.pathname.match(/^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/(files|changes|commits)(?:\/([^/]+))?\/?$/);
+  if (!m) return null;
+  const sha = m[5]?.match(/(?:^|\.\.)([0-9a-f]{40})$/)?.[1] ?? null;
+  // `/pull/N/commits` はコミット一覧であって差分ではない。
+  if (m[4] === 'commits' && !sha) return null;
+  return { owner: safeDecode(m[1]!), repo: safeDecode(m[2]!), number: Number(m[3]), sha };
+}
+
+/** PR の head を指す ref。raw.githubusercontent.com で（公開リポジトリなら）そのまま使える。 */
+export function pullHeadRef(number: number): string {
+  return `refs/pull/${number}/head`;
+}
+
 function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);

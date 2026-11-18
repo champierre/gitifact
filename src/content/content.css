@@ -55,3 +55,7 @@
 .gitifact-fallback-btn[aria-pressed="true"] {
   background: var(--button-default-bgColor-active, var(--color-btn-active-bg, #ebecf0));
 }
+/* PR の Files changed ページ: 差分の代わりにファイルヘッダーの下へ差し込む */
+.gitifact-pr-btn { flex-shrink: 0; align-self: center; white-space: nowrap; }
+.gitifact-panel--pr-classic { border: 0; border-radius: 0 0 6px 6px; }
+.gitifact-panel--pr-react { border-radius: 0 0 6px 6px; }

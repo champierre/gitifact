@@ -25,6 +25,17 @@ export function currentTheme(): 'light' | 'dark' {
   return mode === 'dark' ? 'dark' : 'light';
 }
 
+/** Preview ボタンに添える Gitifact のロゴ。GitHub 純正のボタンと見分けられるようにする。 */
+export function logoImg(): HTMLImageElement {
+  const img = document.createElement('img');
+  img.className = 'gitifact-logo';
+  img.src = chrome.runtime.getURL('icons/icon-32.png');
+  img.alt = '';
+  img.width = 14;
+  img.height = 14;
+  return img;
+}
+
 export interface PreviewPanel {
   el: HTMLElement;
   frame: HTMLIFrameElement;

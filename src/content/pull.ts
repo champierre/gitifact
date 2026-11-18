@@ -5,7 +5,7 @@
  */
 import { locationToParams, parsePullFilesUrl, pullHeadRef, type PullFilesUrlParts } from '../shared/github-url';
 import type { FileLocation } from '../shared/types';
-import { createPanel, currentTheme, destroyPanel, type PreviewPanel } from './panel';
+import { createPanel, currentTheme, destroyPanel, logoImg, type PreviewPanel } from './panel';
 import { embeddedPullInfo, findPullFiles, type PullFileEntry } from './pull-dom';
 
 const BTN_ATTR = 'data-gitifact-pr-path';
@@ -55,7 +55,7 @@ function injectButton(pull: PullFilesUrlParts, file: PullFileEntry): HTMLButtonE
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'gitifact-fallback-btn gitifact-pr-btn';
-  btn.textContent = 'Preview';
+  btn.append(logoImg(), 'Preview');
   btn.title = 'Preview this HTML file with Gitifact';
   btn.setAttribute(BTN_ATTR, file.path);
   btn.setAttribute('data-gitifact', 'pr-preview-button');

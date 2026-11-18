@@ -59,3 +59,5 @@
 .gitifact-pr-btn { flex-shrink: 0; align-self: center; white-space: nowrap; }
 .gitifact-panel--pr-classic { border: 0; border-radius: 0 0 6px 6px; }
 .gitifact-panel--pr-react { border-radius: 0 0 6px 6px; }
+/* Preview ボタンのロゴ */
+.gitifact-logo { width: 14px; height: 14px; margin-right: 4px; vertical-align: text-bottom; flex-shrink: 0; }

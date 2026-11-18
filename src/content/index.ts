@@ -6,7 +6,7 @@
  */
 import { isHtmlPath, parseBlobUrl, pickCandidate, refCandidates, refTypeFromRawHref, toRawRef, locationToParams } from '../shared/github-url';
 import type { FileLocation } from '../shared/types';
-import { contextAlive, createPanel, currentTheme, destroyPanel, postToFrames, type PreviewPanel } from './panel';
+import { contextAlive, createPanel, currentTheme, destroyPanel, logoImg, postToFrames, type PreviewPanel } from './panel';
 import { ensurePull, teardownPull } from './pull';
 
 const TAB_ID = 'gitifact-tab';
@@ -112,6 +112,7 @@ function injectTab(target: PageTarget): void {
     btn.style.setProperty('--separator-color', 'transparent');
     const textEl = btn.querySelector('[class*="Text"]') ?? btn;
     textEl.textContent = 'Preview';
+    textEl.prepend(logoImg());
     button = btn;
     ul.insertBefore(li, ul.firstElementChild);
     // Clicking GitHub's own Code/Blame tabs leaves the preview.
@@ -125,7 +126,7 @@ function injectTab(target: PageTarget): void {
     button.type = 'button';
     button.id = TAB_ID;
     button.className = 'gitifact-fallback-btn';
-    button.textContent = 'Preview';
+    button.append(logoImg(), 'Preview');
     button.setAttribute('aria-pressed', 'false');
     actions.insertBefore(button, actions.firstChild);
   }

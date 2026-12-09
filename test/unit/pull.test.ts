@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { parsePullFilesUrl, pullHeadRef } from '../../src/shared/github-url';
-import { embeddedPullInfo, findPullFiles } from '../../src/content/pull-dom';
+import { embeddedPullInfo, fetchPullHeadSha, findPullFiles } from '../../src/content/pull-dom';
 
 const SHA = 'aec34293935f45b8eafbbc34d49ec3de1b82e9f7';
 const SHA2 = '9efffba0655d331a079da3d178486ed53e547e42';
@@ -114,5 +114,29 @@ describe('embeddedPullInfo', () => {
     expect(embeddedPullInfo(dom(embedded(99)), 12).headSha).toBeNull();
     expect(embeddedPullInfo(dom('<script type="application/json" data-target="react-app.embeddedData">{oops</script>'), 12).headSha).toBeNull();
     expect(embeddedPullInfo(dom(''), 12)).toEqual({ headSha: null, deleted: new Set() });
+  });
+});
+
+describe('fetchPullHeadSha', () => {
+  const page = (number: number) => `<html><body><script type="application/json" data-target="react-app.embeddedData">${JSON.stringify({
+    payload: { pullRequestsLayoutRoute: { pullRequest: { number, headSha: SHA } } },
+  })}</script></body></html>`;
+  const stub = (status: number, body: string) => {
+    const calls: string[] = [];
+    const fn = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return new Response(body, { status });
+    }) as typeof fetch;
+    return { fn, calls };
+  };
+  it('PR の commits ページを取り直して head の SHA を読む', async () => {
+    const { fn, calls } = stub(200, page(12));
+    expect(await fetchPullHeadSha('o', 'r', 12, fn)).toBe(SHA);
+    expect(calls).toEqual(['/o/r/pull/12/commits']);
+  });
+  it('取れない・別の PR のデータなら null', async () => {
+    expect(await fetchPullHeadSha('o', 'r', 12, stub(404, '').fn)).toBeNull();
+    expect(await fetchPullHeadSha('o', 'r', 12, stub(200, page(99)).fn)).toBeNull();
+    expect(await fetchPullHeadSha('o', 'r', 12, (async () => { throw new Error('offline'); }) as typeof fetch)).toBeNull();
   });
 });

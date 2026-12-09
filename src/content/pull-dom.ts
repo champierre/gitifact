@@ -111,3 +111,26 @@ export function embeddedPullInfo(doc: Document, pullNumber: number): EmbeddedPul
   }
   return info;
 }
+
+/**
+ * 表示中のページから head の SHA が読めなかったときの予備: PR のページを取り直して埋め込みデータから読む。
+ * 非公開リポジトリでは `refs/pull/N/head` の raw が取れない（github.com の /raw/ も 404 になる）ので、
+ * SHA を知らないとプレビューできない。commits ページは差分を含まないので軽い。
+ * github.com と同じオリジンからの取得なので、ブラウザの GitHub セッションがそのまま使われる。
+ */
+export async function fetchPullHeadSha(
+  owner: string,
+  repo: string,
+  pullNumber: number,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
+  try {
+    const path = `/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pull/${pullNumber}/commits`;
+    const res = await fetchFn(path, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+    if (!res.ok) return null;
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    return embeddedPullInfo(doc, pullNumber).headSha;
+  } catch {
+    return null;
+  }
+}

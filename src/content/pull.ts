@@ -1,6 +1,6 @@
 /**
- * PR の「Files changed」ページ対応: HTML ファイルの差分ヘッダーに Preview ボタンを足し、
- * 押されたら差分の代わりに PR の head 時点のファイルをプレビューする。
+ * PR の「Files changed」ページ対応: HTML ファイルの差分ヘッダーに「Diff | Preview」の切り替えを足し、
+ * Preview が選ばれたら差分の代わりに PR の head 時点のファイルをプレビューする。
  * 差分を見るのが主目的のページなので、自動では開かない。
  */
 import { locationToParams, parsePullFilesUrl, pullHeadRef, type PullFilesUrlParts } from '../shared/github-url';
@@ -8,7 +8,7 @@ import type { FileLocation } from '../shared/types';
 import { createPanel, currentTheme, destroyPanel, logoImg, type PreviewPanel } from './panel';
 import { embeddedPullInfo, findPullFiles, type PullFileEntry } from './pull-dom';
 
-const BTN_ATTR = 'data-gitifact-pr-path';
+const CONTROL_ATTR = 'data-gitifact-pr-path';
 
 /** 開いているプレビュー（パス → パネル）。GitHub が DOM を作り直しても開いた状態を保つために持つ。 */
 const open = new Map<string, PreviewPanel>();
@@ -26,8 +26,12 @@ function bodyOf(file: PullFileEntry, panel: PreviewPanel | undefined): Element[]
   return Array.from(file.entry.children).filter((c) => c !== file.header && c !== panel?.el);
 }
 
-function setPressed(btn: Element | null, pressed: boolean): void {
-  if (btn && btn.getAttribute('aria-pressed') !== String(pressed)) btn.setAttribute('aria-pressed', String(pressed));
+/** 「Diff | Preview」のどちらが選ばれているかを反映する。すでに合っていれば DOM を触らない。 */
+function setSelected(control: Element, preview: boolean): void {
+  for (const btn of Array.from(control.querySelectorAll('button'))) {
+    const pressed = String((btn.getAttribute('data-gitifact') === 'pr-preview-button') === preview);
+    if (btn.getAttribute('aria-pressed') !== pressed) btn.setAttribute('aria-pressed', pressed);
+  }
 }
 
 function showPreview(pull: PullFilesUrlParts, file: PullFileEntry): void {
@@ -49,35 +53,52 @@ function hidePreview(file: PullFileEntry): void {
   for (const el of Array.from(file.entry.children)) el.classList.remove('gitifact-hidden');
 }
 
-function injectButton(pull: PullFilesUrlParts, file: PullFileEntry): HTMLButtonElement {
-  const existing = file.header.querySelector<HTMLButtonElement>(`button[${BTN_ATTR}]`);
-  if (existing) return existing;
+function segment(kind: 'diff' | 'preview'): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'gitifact-fallback-btn gitifact-pr-btn';
-  btn.append(logoImg(), 'Preview');
-  btn.title = 'Preview this HTML file with Gitifact';
-  btn.setAttribute(BTN_ATTR, file.path);
-  btn.setAttribute('data-gitifact', 'pr-preview-button');
-  btn.setAttribute('aria-pressed', 'false');
-  btn.addEventListener('click', (e) => {
+  btn.className = 'gitifact-seg-btn';
+  btn.setAttribute('data-gitifact', `pr-${kind}-button`);
+  if (kind === 'preview') {
+    btn.append(logoImg(), 'Preview');
+    btn.title = 'Preview this HTML file with Gitifact';
+  } else {
+    btn.textContent = 'Diff';
+    btn.title = 'Show the diff';
+  }
+  return btn;
+}
+
+/** ファイルヘッダーに「Diff | Preview」の切り替えを入れる（なければ）。 */
+function injectControl(pull: PullFilesUrlParts, file: PullFileEntry): HTMLElement {
+  const existing = file.header.querySelector<HTMLElement>(`[${CONTROL_ATTR}]`);
+  if (existing) return existing;
+  const control = document.createElement('div');
+  control.className = 'gitifact-seg';
+  control.setAttribute('role', 'group');
+  control.setAttribute('aria-label', 'Diff or preview');
+  control.setAttribute(CONTROL_ATTR, file.path);
+  control.append(segment('diff'), segment('preview'));
+  control.addEventListener('click', (e) => {
+    const btn = (e.target as Element | null)?.closest('button');
+    if (!btn) return;
     e.preventDefault();
     e.stopPropagation();
     // GitHub がヘッダーを描き直していることがあるので、クリック時点の DOM で引き直す。
-    const now = findPullFiles(document, pull.number).find((f) => f.header.contains(btn));
+    const now = findPullFiles(document, pull.number).find((f) => f.header.contains(control));
     if (!now) return;
-    if (open.has(now.path)) hidePreview(now);
-    else showPreview(pull, now);
-    setPressed(btn, open.has(now.path));
+    const wantPreview = btn.getAttribute('data-gitifact') === 'pr-preview-button';
+    if (wantPreview && !open.has(now.path)) showPreview(pull, now);
+    else if (!wantPreview && open.has(now.path)) hidePreview(now);
+    setSelected(control, open.has(now.path));
   });
-  file.actions.insertBefore(btn, file.actions.firstChild);
-  return btn;
+  file.actions.insertBefore(control, file.actions.firstChild);
+  return control;
 }
 
 export function teardownPull(): void {
   for (const p of open.values()) destroyPanel(p);
   open.clear();
-  for (const b of Array.from(document.querySelectorAll(`button[${BTN_ATTR}]`))) b.remove();
+  for (const b of Array.from(document.querySelectorAll(`[${CONTROL_ATTR}]`))) b.remove();
   for (const el of Array.from(document.querySelectorAll('.gitifact-hidden'))) {
     if (el.parentElement?.querySelector(':scope > [data-diff-header-wrapper], :scope > .file-header')) el.classList.remove('gitifact-hidden');
   }
@@ -97,9 +118,9 @@ export function ensurePull(): void {
     pageKey = key;
   }
   for (const file of findPullFiles(document, pull.number)) {
-    const btn = injectButton(pull, file);
+    const control = injectControl(pull, file);
     // GitHub が差分を描き直した（React の再描画・遅延読み込み）あとも、開いていたプレビューを戻す。
     if (open.has(file.path)) showPreview(pull, file);
-    setPressed(btn, open.has(file.path));
+    setSelected(control, open.has(file.path));
   }
 }

@@ -16,7 +16,7 @@ resolved automatically.
 - **Preview tab** next to GitHub's own *Code | Blame* control on any `.html` / `.htm` blob page.
   The preview opens automatically when an HTML file is shown; click *Code* to see the source.
 - **Pull requests**: on a PR's *Files changed* page every changed `.html` / `.htm` file gets a
-  **Preview** button that swaps the diff for the rendered page as of the PR's head commit.
+  **Diff | Preview** switch that swaps the diff for the rendered page as of the PR's head commit.
 - **Resource resolution**: relative and root-relative `<link rel=stylesheet>`, `<script src>`, `<img>`,
   `srcset`, `<video>`/`<audio>`/`<source>`, nested `<iframe>`, CSS `url()` and `@import` are fetched
   from the same repository and ref and inlined.
@@ -54,7 +54,7 @@ card in `chrome://extensions`.
 - **Preview / Code / Blame**: opening an HTML file shows the rendered page immediately. Click *Code*
   or *Blame* to go back to GitHub's views, and *Preview* to render again.
 - **Pull requests**: on *Files changed*, click **Preview** in a file's header to render that file
-  from the PR's head commit (or from the commit you are viewing); click it again to get the diff
+  from the PR's head commit (or from the commit you are viewing); click **Diff** to get the diff
   back. Previews never open automatically here, and several files can be previewed at once.
 - **Open in new tab**: opens the same preview as a full browser tab.
 - **Resize**: drag the handle under the preview to change its height. The height is remembered.
@@ -146,7 +146,7 @@ page in an incognito window.
 - `raw.githubusercontent.com` caches files for up to five minutes, so a fresh push may take a moment
   to show up in the preview (switch to *Code* and back to *Preview* to fetch again).
 - **Pull request previews** show the file at the PR's head commit, not a visual diff, and deleted
-  files have no button. If the head commit cannot be read from the page the preview falls back to
+  files have no switch. If the head commit cannot be read from the page the preview falls back to
   `refs/pull/<number>/head`, which only works for public repositories.
 - GitHub's DOM is not a public API. The content script relies on the `ul[aria-label="File view"]`
   segmented control, the `#repos-sticky-header` wrapper and the `data-testid="raw-button"` link;
@@ -188,7 +188,7 @@ test/fixtures/            HTML/CSS/JS fixtures rendered through the real GitHub 
 - `npm run test:e2e` launches Chromium with the built extension and covers: Preview tab injection,
   no tab on non-HTML files, CSS/image rendering on a public repository, JavaScript execution,
   open-in-new-tab, height resize, GitHub dark mode, client-side
-  navigation, the Preview button on a pull request's Files changed page (classic UI; the new UI's
+  navigation, the Diff | Preview switch on a pull request's Files changed page (classic UI; the new UI's
   DOM is covered by `test/unit/pull.test.ts`), and sandbox escape attempts (`test/fixtures/malicious.html`: parent/top DOM access,
   cookies, storage, `chrome.runtime`, top navigation, popups, external and github.com fetches,
   form submission, meta refresh).

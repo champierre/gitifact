@@ -6,17 +6,23 @@
 import { locationToParams, parsePullFilesUrl, pullHeadRef, type PullFilesUrlParts } from '../shared/github-url';
 import type { FileLocation } from '../shared/types';
 import { createPanel, currentTheme, destroyPanel, logoImg, type PreviewPanel } from './panel';
-import { embeddedPullInfo, findPullFiles, type PullFileEntry } from './pull-dom';
+import { embeddedPullInfo, fetchPullHeadSha, findPullFiles, type PullFileEntry } from './pull-dom';
 
 const CONTROL_ATTR = 'data-gitifact-pr-path';
 
 /** 開いているプレビュー（パス → パネル）。GitHub が DOM を作り直しても開いた状態を保つために持つ。 */
 const open = new Map<string, PreviewPanel>();
 let pageKey: string | null = null;
+/** ページから SHA が読めなかったときに PR のページを取り直した結果（ページごとに 1 回だけ取る）。 */
+let fetchedHead: Promise<string | null> | null = null;
 
-function previewUrl(pull: PullFilesUrlParts, file: PullFileEntry): string {
-  // ファイル自身の「View file」リンク > URL のコミット指定 > 埋め込みデータの head > PR の head ref
-  const sha = file.sha ?? pull.sha ?? embeddedPullInfo(document, pull.number).headSha;
+/** ファイル自身の「View file」リンク > URL のコミット指定 > 埋め込みデータの head。どれもなければ null。 */
+function knownSha(pull: PullFilesUrlParts, file: PullFileEntry): string | null {
+  return file.sha ?? pull.sha ?? embeddedPullInfo(document, pull.number).headSha;
+}
+
+function previewUrl(pull: PullFilesUrlParts, file: PullFileEntry, sha: string | null): string {
+  // SHA が最後まで分からなければ PR の head ref に頼る（公開リポジトリならこれでも読める）。
   const ref = sha ?? pullHeadRef(pull.number);
   const loc: FileLocation = { owner: pull.owner, repo: pull.repo, ref, refName: ref, path: file.path };
   return chrome.runtime.getURL(`preview.html?${locationToParams(loc, { theme: currentTheme(), embedded: '1' })}`);
@@ -38,7 +44,18 @@ function showPreview(pull: PullFilesUrlParts, file: PullFileEntry): void {
   let panel = open.get(file.path);
   if (!panel || !file.entry.contains(panel.el)) {
     if (panel) destroyPanel(panel);
-    panel = createPanel(previewUrl(pull, file));
+    const sha = knownSha(pull, file);
+    const created = createPanel(sha ? previewUrl(pull, file, sha) : 'about:blank');
+    panel = created;
+    if (!sha) {
+      // 画面内遷移などで SHA が読めないときは、PR のページから取り直してから開く。
+      fetchedHead ??= fetchPullHeadSha(pull.owner, pull.repo, pull.number);
+      const key = pageKey;
+      void fetchedHead.then((head) => {
+        if (pageKey !== key || open.get(file.path) !== created) return;
+        created.frame.src = previewUrl(pull, file, knownSha(pull, file) ?? head);
+      });
+    }
     panel.el.classList.add('gitifact-panel--pr', `gitifact-panel--pr-${file.ui}`);
     file.header.insertAdjacentElement('afterend', panel.el);
     open.set(file.path, panel);
@@ -103,6 +120,7 @@ export function teardownPull(): void {
     if (el.parentElement?.querySelector(':scope > [data-diff-header-wrapper], :scope > .file-header')) el.classList.remove('gitifact-hidden');
   }
   pageKey = null;
+  fetchedHead = null;
 }
 
 /** DOM が変わるたびに呼ばれる。何度呼んでも、すでに整っていれば DOM を触らない。 */
@@ -116,6 +134,7 @@ export function ensurePull(): void {
   if (pageKey !== key) {
     if (pageKey !== null) teardownPull();
     pageKey = key;
+    fetchedHead = null;
   }
   for (const file of findPullFiles(document, pull.number)) {
     const control = injectControl(pull, file);

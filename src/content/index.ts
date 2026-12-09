@@ -1,15 +1,16 @@
 /**
  * Content script for github.com: detects HTML blob pages, adds a "Preview" tab next to GitHub's
  * "Code | Blame" control, and swaps the code view for an embedded extension page (preview.html).
+ * On pull request "Files changed" pages it adds a Preview button to every HTML file (see pull.ts).
  * It never touches repository content itself; everything untrusted runs inside the sandboxed page.
  */
-import { DEFAULT_HEIGHT, MIN_HEIGHT, type FromPreviewFrame, type ToPreviewFrame } from '../shared/types';
 import { isHtmlPath, parseBlobUrl, pickCandidate, refCandidates, refTypeFromRawHref, toRawRef, locationToParams } from '../shared/github-url';
 import type { FileLocation } from '../shared/types';
+import { contextAlive, createPanel, currentTheme, destroyPanel, logoImg, postToFrames, type PreviewPanel } from './panel';
+import { ensurePull, teardownPull } from './pull';
 
 const TAB_ID = 'gitifact-tab';
 const PANEL_ID = 'gitifact-panel';
-const EXT_ORIGIN = new URL(chrome.runtime.getURL('')).origin;
 
 interface PageTarget {
   previewUrl: string;
@@ -18,18 +19,6 @@ interface PageTarget {
 
 let currentKey: string | null = null;
 let observers: MutationObserver[] = [];
-
-/**
- * After the extension is reloaded/updated, content scripts in already-open tabs keep running but
- * every `chrome.runtime` call throws "Extension context invalidated". Detect that and shut down.
- */
-function contextAlive(): boolean {
-  try {
-    return typeof chrome.runtime?.id === 'string';
-  } catch {
-    return false;
-  }
-}
 
 function shutdown(): void {
   for (const o of observers) o.disconnect();
@@ -40,25 +29,18 @@ function shutdown(): void {
   }
   try {
     teardown();
+    teardownPull();
   } catch {
     /* the page may already be gone */
   }
 }
 /** Whether the preview was already auto-opened for the current page (so "Code" stays selected after the user clicks it). */
 let autoOpened = false;
+let active: PreviewPanel | null = null;
 let panel: HTMLElement | null = null;
 let hiddenEls: Element[] = [];
-let frame: HTMLIFrameElement | null = null;
-let height = DEFAULT_HEIGHT;
 
 // ---------- page analysis ----------
-function currentTheme(): 'light' | 'dark' {
-  const html = document.documentElement;
-  const mode = html.getAttribute('data-color-mode') || 'light';
-  if (mode === 'auto') return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  return mode === 'dark' ? 'dark' : 'light';
-}
-
 function refHints(owner: string, repo: string): string[] {
   const hints: string[] = [];
   const picker = document.querySelector('#branch-picker-repos-header-ref-selector, [data-hotkey="w"]');
@@ -130,6 +112,7 @@ function injectTab(target: PageTarget): void {
     btn.style.setProperty('--separator-color', 'transparent');
     const textEl = btn.querySelector('[class*="Text"]') ?? btn;
     textEl.textContent = 'Preview';
+    textEl.prepend(logoImg());
     button = btn;
     ul.insertBefore(li, ul.firstElementChild);
     // Clicking GitHub's own Code/Blame tabs leaves the preview.
@@ -143,7 +126,7 @@ function injectTab(target: PageTarget): void {
     button.type = 'button';
     button.id = TAB_ID;
     button.className = 'gitifact-fallback-btn';
-    button.textContent = 'Preview';
+    button.append(logoImg(), 'Preview');
     button.setAttribute('aria-pressed', 'false');
     actions.insertBefore(button, actions.firstChild);
   }
@@ -184,21 +167,9 @@ function activate(target: PageTarget): void {
   hiddenEls = Array.from(container.children).filter((c) => c !== sticky);
   for (const el of hiddenEls) el.classList.add('gitifact-hidden');
 
-  panel = document.createElement('div');
+  active = createPanel(target.previewUrl);
+  panel = active.el;
   panel.id = PANEL_ID;
-  panel.className = 'gitifact-panel';
-  frame = document.createElement('iframe');
-  frame.className = 'gitifact-frame';
-  frame.src = target.previewUrl;
-  frame.title = 'Gitifact preview';
-  frame.style.height = `${height}px`;
-  const resizer = document.createElement('div');
-  resizer.className = 'gitifact-resizer';
-  resizer.title = 'Drag to resize';
-  resizer.setAttribute('role', 'separator');
-  resizer.setAttribute('aria-orientation', 'horizontal');
-  resizer.addEventListener('mousedown', startResize);
-  panel.append(frame, resizer);
   sticky.insertAdjacentElement('afterend', panel);
   offsetBelowHeader(sticky);
   setTabPressed(true);
@@ -216,9 +187,9 @@ function offsetBelowHeader(sticky: HTMLElement): void {
 
 function deactivate(): void {
   if (!panel) return;
-  panel.remove();
+  if (active) destroyPanel(active);
+  active = null;
   panel = null;
-  frame = null;
   for (const el of hiddenEls) el.classList.remove('gitifact-hidden');
   hiddenEls = [];
   setTabPressed(false);
@@ -229,52 +200,13 @@ function teardown(): void {
   document.getElementById(TAB_ID)?.remove();
 }
 
-// ---------- resize ----------
-function startResize(e: MouseEvent): void {
-  if (!frame) return;
-  e.preventDefault();
-  const startY = e.clientY;
-  const startH = frame.getBoundingClientRect().height;
-  const overlay = document.createElement('div');
-  overlay.className = 'gitifact-drag-overlay';
-  document.body.appendChild(overlay);
-  const move = (ev: MouseEvent) => {
-    height = Math.max(MIN_HEIGHT, Math.round(startH + ev.clientY - startY));
-    if (frame) frame.style.height = `${height}px`;
-  };
-  const up = () => {
-    overlay.remove();
-    window.removeEventListener('mousemove', move);
-    window.removeEventListener('mouseup', up);
-    postToFrame({ type: 'gitifact:height', height });
-  };
-  window.addEventListener('mousemove', move);
-  window.addEventListener('mouseup', up);
-}
-
-function postToFrame(msg: ToPreviewFrame): void {
-  if (!contextAlive()) return;
-  frame?.contentWindow?.postMessage(msg, EXT_ORIGIN);
-}
-
-window.addEventListener('message', (event: MessageEvent) => {
-  if (event.origin !== EXT_ORIGIN || !frame || event.source !== frame.contentWindow) return;
-  const msg = event.data as FromPreviewFrame;
-  if (msg && msg.type === 'gitifact:ready') {
-    if (typeof msg.height === 'number' && msg.height >= MIN_HEIGHT) {
-      height = Math.round(msg.height);
-      frame.style.height = `${height}px`;
-    }
-    postToFrame({ type: 'gitifact:theme', theme: currentTheme() });
-  }
-});
-
 // ---------- lifecycle / SPA navigation ----------
 function ensure(): void {
   if (!contextAlive()) {
     shutdown();
     return;
   }
+  ensurePull();
   const target = analyze();
   if (!target) {
     if (currentKey !== null) {
@@ -325,9 +257,9 @@ function schedule(): void {
 
 const domObserver = new MutationObserver(schedule);
 domObserver.observe(document.documentElement, { childList: true, subtree: true });
-const themeObserver = new MutationObserver(() => postToFrame({ type: 'gitifact:theme', theme: currentTheme() }));
+const themeObserver = new MutationObserver(() => postToFrames({ type: 'gitifact:theme', theme: currentTheme() }));
 themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode', 'data-light-theme', 'data-dark-theme'] });
 observers = [domObserver, themeObserver];
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => postToFrame({ type: 'gitifact:theme', theme: currentTheme() }));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => postToFrames({ type: 'gitifact:theme', theme: currentTheme() }));
 for (const ev of ['popstate', 'turbo:load', 'turbo:render', 'pjax:end']) window.addEventListener(ev, schedule);
 ensure();

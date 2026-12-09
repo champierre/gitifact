@@ -55,3 +55,36 @@
 .gitifact-fallback-btn[aria-pressed="true"] {
   background: var(--button-default-bgColor-active, var(--color-btn-active-bg, #ebecf0));
 }
+/* PR の Files changed ページ: 差分の代わりにファイルヘッダーの下へ差し込む */
+.gitifact-seg {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-self: center;
+  margin-right: 8px;
+  padding: 1px;
+  border: 1px solid var(--borderColor-default, var(--color-border-default, #d1d9e0));
+  border-radius: 6px;
+  background: var(--bgColor-neutral-muted, var(--color-neutral-muted, #818b981f));
+}
+.gitifact-seg-btn {
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  padding: 1px 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fgColor-default, var(--color-fg-default, #1f2328));
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gitifact-seg-btn:hover { background: var(--bgColor-neutral-muted, var(--color-neutral-muted, #818b981f)); }
+.gitifact-seg-btn[aria-pressed="true"] {
+  font-weight: 600;
+  border-color: var(--borderColor-emphasis, var(--color-border-default, #818b98));
+  background: var(--bgColor-default, var(--color-canvas-default, #fff));
+}
+.gitifact-panel--pr-classic { border: 0; border-radius: 0 0 6px 6px; }
+.gitifact-panel--pr-react { border-radius: 0 0 6px 6px; }
+/* Preview ボタンのロゴ */
+.gitifact-logo { width: 14px; height: 14px; margin-right: 4px; vertical-align: text-bottom; flex-shrink: 0; }

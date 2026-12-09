@@ -103,6 +103,13 @@ describe('embeddedPullInfo', () => {
   it('同じ PR の埋め込みデータから head の SHA を読む', () => {
     expect(embeddedPullInfo(dom(embedded(12)), 12).headSha).toBe(SHA);
   });
+  it('画面内遷移で changes route がなくても、layout route の head を読む', () => {
+    const layoutOnly = (number: number) => `<script type="application/json" data-target="react-app.embeddedData">${JSON.stringify({
+      payload: { pullRequestsLayoutRoute: { pullRequest: { number, headSha: SHA2 } } },
+    })}</script>`;
+    expect(embeddedPullInfo(dom(layoutOnly(12)), 12).headSha).toBe(SHA2);
+    expect(embeddedPullInfo(dom(layoutOnly(99)), 12).headSha).toBeNull();
+  });
   it('別の PR のデータや壊れた JSON は使わない', () => {
     expect(embeddedPullInfo(dom(embedded(99)), 12).headSha).toBeNull();
     expect(embeddedPullInfo(dom('<script type="application/json" data-target="react-app.embeddedData">{oops</script>'), 12).headSha).toBeNull();

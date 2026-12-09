@@ -90,9 +90,18 @@ export function embeddedPullInfo(doc: Document, pullNumber: number): EmbeddedPul
       const payload = JSON.parse(s.textContent ?? '')?.payload;
       const route = payload?.pullRequestsChangesRoute;
       const pr = route?.pullRequest;
-      if (!pr || pr.number !== pullNumber) continue;
-      const head = [pr.comparison?.headOid, route.comparison?.fullDiff?.headOid, payload.pullRequestsLayoutRoute?.pullRequest?.headSha].find(isSha);
+      // Conversation タブなどから画面内遷移で来たときは changes route がなく、layout route だけが残っている。
+      const layoutPr = payload?.pullRequestsLayoutRoute?.pullRequest;
+      const changes = pr?.number === pullNumber;
+      const layout = layoutPr?.number === pullNumber;
+      if (!changes && !layout) continue;
+      const head = [
+        changes ? pr.comparison?.headOid : null,
+        changes ? route.comparison?.fullDiff?.headOid : null,
+        layout ? layoutPr.headSha : null,
+      ].find(isSha);
       if (head) info.headSha = head;
+      if (!changes) continue;
       for (const d of Array.isArray(route.diffContents) ? route.diffContents : []) {
         if (d && typeof d.path === 'string' && (d.status === 'DELETED' || d.status === 'REMOVED')) info.deleted.add(d.path);
       }
